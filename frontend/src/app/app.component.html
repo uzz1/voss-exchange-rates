@@ -1,0 +1,53 @@
+<div class="container" data-testid="container">
+  <img [src]="vossLogo" alt="VOSS" class="logo" data-testid="voss-logo" />
+  <div class="card">
+    <h1 class="title">ZAR Exchange Rates</h1>
+    <p class="subtitle">Convert USD, EUR, or GBP to South African Rand</p>
+
+    <div class="form-group" data-testid="currency-form-group">
+      <label for="base" class="label">Base Currency</label>
+      <select
+        #baseSel
+        id="base"
+        class="select"
+        [value]="base"
+        (change)="onChange(baseSel.value)"
+        [disabled]="loading"
+        aria-label="Base currency selector"
+        data-testid="currency-selector"
+      >
+        <option *ngFor="let currency of availableCurrencies" [value]="currency">
+          {{ currency }}
+        </option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label for="zar" class="label">ZAR Equivalent (1 {{ base }})</label>
+      <div class="input-container">
+        <input 
+          id="zar" 
+          type="text" 
+          class="input readonly" 
+          [value]="zar" 
+          readonly 
+          placeholder="Loading..."
+          aria-label="ZAR equivalent"
+          data-testid="zar-rate-display"
+        />
+        <span class="currency-suffix">ZAR</span>
+      </div>
+    </div>
+
+    <div class="status-container">
+      <div *ngIf="loading" class="loading" role="status" aria-live="polite" data-testid="loading-indicator">
+        <div class="spinner"></div>
+        <span>Fetching latest exchange rate...</span>
+      </div>
+      <div *ngIf="error && !loading" class="error-toast" role="alert" aria-live="assertive" data-testid="error-message">
+        <span class="error-icon">⚠</span>
+        {{ error }}
+      </div>
+    </div>
+  </div>
+</div>

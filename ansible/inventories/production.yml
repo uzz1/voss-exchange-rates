@@ -1,0 +1,23 @@
+---
+all:
+  hosts:
+    production-server:
+      ansible_host: "{{ production_host | default('localhost') }}"
+      ansible_user: "{{ production_user | default('ubuntu') }}"
+      ansible_ssh_private_key_file: "{{ production_ssh_key | default('~/.ssh/id_rsa') }}"
+  vars:
+    # Production configuration
+    app_user: voss
+    app_dir: /opt/voss-exchange-rates
+    python_version: "3.12"
+    node_version: "20"
+    docker_compose_version: "2.20.0"
+    
+    # Application configuration
+    openrates_api_key: "{{ vault_openrates_api_key }}"
+    debug_mode: false
+    cors_origins: "{{ production_domain }}"
+    
+    # Security settings
+    firewall_enabled: true
+    ssl_enabled: true

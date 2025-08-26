@@ -1,0 +1,19 @@
+---
+# Example of encrypted variables for production
+# Create your own vault file with: ansible-vault create group_vars/production/vault.yml
+
+# Encrypt sensitive data like API keys
+vault_openrates_api_key: "your-api-key-here"
+
+# Production domain configuration
+production_domain: "exchange.yourdomain.com"
+production_host: "your-server-ip"
+production_user: "ubuntu"
+production_ssh_key: "~/.ssh/production-key"
+
+# SSL configuration
+ssl_enabled: true
+ssl_email: "admin@yourdomain.com"
+
+# Security settings
+firewall_enabled: true

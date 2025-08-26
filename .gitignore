@@ -1,0 +1,64 @@
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+Thumbs.db
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+
+# Env files (any depth)
+**/.env*
+!example.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+**/.pytest_cache/
+**/.mypy_cache/
+**/venv/
+**/.venv/
+
+# Django
+*.sqlite3
+db.sqlite3
+media/
+staticfiles/
+
+# Logs
+*.log
+
+# Test/coverage
+.coverage
+htmlcov/
+coverage/
+
+# Node/Angular
+node_modules/
+dist/
+frontend/.angular/cache/
+frontend/.eslintcache
+frontend/tmp/
+frontend/out-tsc/
+frontend/bazel-out/
+frontend/.history/
+frontend/.sass-cache/
+frontend/connect.lock
+frontend/typings/
+
+# Cypress artifacts
+frontend/cypress/screenshots/
+frontend/cypress/videos/
+frontend/cypress/downloads/
+
+# Ansible
+ansible/*.retry
+ansible/collections/
+ansible/roles/
+ansible/.vault_pass
+ansible/.vault_pass.txt
+ansible/vault.yml

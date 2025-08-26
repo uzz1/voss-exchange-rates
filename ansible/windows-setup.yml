@@ -1,0 +1,161 @@
+---
+- name: Setup VOSS Exchange Rates Local Development Environment (Windows)
+  hosts: localhost
+  become: false
+  vars:
+    backend_dir: "{{ app_dir }}\\backend"
+    frontend_dir: "{{ app_dir }}\\frontend"
+    
+  tasks:
+    - name: Check if running on Windows
+      fail:
+        msg: "This playbook is specifically for Windows. Use local-setup.yml for Linux/macOS."
+      when: ansible_system != 'Win32NT'
+      
+    - name: Check if Chocolatey is installed
+      win_command: choco --version
+      register: choco_check
+      failed_when: false
+      changed_when: false
+      
+    - name: Install Chocolatey package manager
+      win_shell: |
+        Set-ExecutionPolicy Bypass -Scope Process -Force
+        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.ServicePointManager]::SecurityProtocol -bor 3072
+        iex ((New-Object System.Net.WebClient).DownloadString('https://community.chocolatey.org/install.ps1'))
+      when: choco_check.rc != 0
+      
+    - name: Install Docker Desktop via Chocolatey
+      win_chocolatey:
+        name: docker-desktop
+        state: present
+      register: docker_install
+      
+    - name: Install Node.js via Chocolatey
+      win_chocolatey:
+        name: nodejs
+        version: "20.11.1"
+        state: present
+        
+    - name: Install Python via Chocolatey
+      win_chocolatey:
+        name: python312
+        state: present
+        
+    - name: Install Git via Chocolatey (if not present)
+      win_chocolatey:
+        name: git
+        state: present
+        
+    - name: Add Python and Node to PATH (via registry)
+      win_path:
+        elements:
+          - 'C:\Python312'
+          - 'C:\Python312\Scripts'
+          - 'C:\Program Files\nodejs'
+        state: present
+        
+    - name: Refresh environment variables
+      win_shell: |
+        $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
+        refreshenv
+      changed_when: false
+      
+    - name: Check Python installation
+      win_command: python --version
+      register: python_version_check
+      failed_when: python_version_check.rc != 0
+      
+    - name: Check Node.js installation
+      win_command: node --version
+      register: node_version_check
+      failed_when: node_version_check.rc != 0
+      
+    - name: Create Python virtual environment
+      win_command: python -m venv "{{ backend_dir }}\\venv"
+      args:
+        creates: "{{ backend_dir }}\\venv\\Scripts\\activate.bat"
+        
+    - name: Install Python dependencies in virtual environment
+      win_shell: |
+        & "{{ backend_dir }}\\venv\\Scripts\\Activate.ps1"
+        python -m pip install --upgrade pip
+        pip install -r "{{ backend_dir }}\\requirements.txt"
+      args:
+        executable: powershell
+        
+    - name: Install Node.js dependencies
+      win_command: npm install
+      args:
+        chdir: "{{ frontend_dir }}"
+        
+    - name: Check if .env file exists
+      win_stat:
+        path: "{{ app_dir }}\\.env"
+      register: env_file_stat
+      
+    - name: Create .env file from example (Windows)
+      win_copy:
+        src: "{{ app_dir }}\\example.env"
+        dest: "{{ app_dir }}\\.env"
+      when: not env_file_stat.stat.exists
+      
+    - name: Set OpenRates API key in .env (Windows)
+      win_lineinfile:
+        path: "{{ app_dir }}\\.env"
+        regexp: '^OPENRATES_API_KEY='
+        line: "OPENRATES_API_KEY={{ openrates_api_key }}"
+      when: openrates_api_key != ""
+      
+    - name: Run Django migrations
+      win_shell: |
+        & "{{ backend_dir }}\\venv\\Scripts\\Activate.ps1"
+        python manage.py migrate
+      args:
+        chdir: "{{ backend_dir }}"
+        executable: powershell
+        
+    - name: Check Docker Desktop status
+      win_service:
+        name: "com.docker.service"
+      register: docker_service
+      failed_when: false
+      
+    - name: Display Windows-specific setup completion message
+      debug:
+        msg: |
+          Windows development environment setup complete!
+          
+          IMPORTANT: If Docker Desktop was just installed, you may need to:
+          1. Restart your computer
+          2. Start Docker Desktop from the Start Menu
+          3. Accept the Docker Desktop license agreement
+          
+          To start development:
+          
+          Backend (Command Prompt):
+          cd {{ backend_dir }}
+          venv\\Scripts\\activate
+          python manage.py runserver
+          
+          Backend (PowerShell):
+          cd {{ backend_dir }}
+          venv\\Scripts\\Activate.ps1
+          python manage.py runserver
+          
+          Frontend (any terminal):
+          cd {{ frontend_dir }}
+          ng serve
+          
+          Docker (after Docker Desktop is running):
+          docker-compose up --build
+          
+          Access points:
+          - Frontend (dev): http://localhost:4200
+          - Backend API: http://localhost:8000
+          - Docker stack: http://localhost:8080
+          
+          Troubleshooting:
+          - If Python/Node commands not found: Close and reopen terminal
+          - If Docker fails: Ensure Docker Desktop is running
+          - If permission errors: Run as Administrator

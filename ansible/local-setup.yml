@@ -1,0 +1,141 @@
+---
+- name: Setup VOSS Exchange Rates Local Development Environment
+  hosts: localhost
+  become: false
+  vars:
+    backend_dir: "{{ app_dir }}/backend"
+    frontend_dir: "{{ app_dir }}/frontend"
+    
+  tasks:
+    - name: Check if running on supported OS
+      fail:
+        msg: |
+          This playbook supports Linux and macOS only.
+          For Windows, use: ansible-playbook -i inventories/windows.yml windows-setup.yml
+          For WSL, this playbook should work since WSL reports as 'Linux'
+      when: ansible_system not in ['Linux', 'Darwin']
+      
+    - name: Install system dependencies (Linux)
+      become: true
+      package:
+        name:
+          - python3.12
+          - python3.12-venv
+          - python3-pip
+          - curl
+          - git
+        state: present
+      when: ansible_system == 'Linux'
+      
+    - name: Install Docker (Linux)
+      become: true
+      block:
+        - name: Add Docker GPG key
+          get_url:
+            url: https://download.docker.com/linux/ubuntu/gpg
+            dest: /etc/apt/trusted.gpg.d/docker.asc
+            mode: '0644'
+            
+        - name: Add Docker repository
+          apt_repository:
+            repo: "deb [arch=amd64 signed-by=/etc/apt/trusted.gpg.d/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
+            state: present
+            
+        - name: Install Docker
+          package:
+            name:
+              - docker-ce
+              - docker-ce-cli
+              - containerd.io
+              - docker-compose-plugin
+            state: present
+            
+        - name: Add user to docker group
+          user:
+            name: "{{ ansible_user }}"
+            groups: docker
+            append: true
+      when: ansible_system == 'Linux'
+      
+    - name: Check if Homebrew is installed (macOS)
+      command: brew --version
+      register: homebrew_check
+      failed_when: false
+      changed_when: false
+      when: ansible_system == 'Darwin'
+      
+    - name: Install Homebrew (macOS)
+      shell: /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+      when: ansible_system == 'Darwin' and homebrew_check.rc != 0
+      
+    - name: Install dependencies with Homebrew (macOS)
+      community.general.homebrew:
+        name:
+          - docker
+          - node@20
+          - python@3.12
+        state: present
+      when: ansible_system == 'Darwin'
+      
+    - name: Check if Node.js is installed
+      command: node --version
+      register: node_check
+      failed_when: false
+      changed_when: false
+      
+    - name: Install Node.js (Linux)
+      become: true
+      shell: |
+        curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+        apt-get install -y nodejs
+      when: ansible_system == 'Linux' and node_check.rc != 0
+      
+    - name: Create Python virtual environment
+      command: python3.12 -m venv {{ backend_dir }}/venv
+      args:
+        creates: "{{ backend_dir }}/venv"
+        
+    - name: Install Python dependencies
+      pip:
+        requirements: "{{ backend_dir }}/requirements.txt"
+        virtualenv: "{{ backend_dir }}/venv"
+        virtualenv_python: python3.12
+        
+    - name: Install Node.js dependencies
+      npm:
+        path: "{{ frontend_dir }}"
+        state: present
+        
+    - name: Create .env file from example
+      copy:
+        src: "{{ app_dir }}/example.env"
+        dest: "{{ app_dir }}/.env"
+        force: false
+        
+    - name: Set OpenRates API key in .env
+      lineinfile:
+        path: "{{ app_dir }}/.env"
+        regexp: '^OPENRATES_API_KEY='
+        line: "OPENRATES_API_KEY={{ openrates_api_key }}"
+      when: openrates_api_key != ""
+      
+    - name: Run Django migrations
+      django_manage:
+        command: migrate
+        app_path: "{{ backend_dir }}"
+        virtualenv: "{{ backend_dir }}/venv"
+        
+    - name: Display setup completion message
+      debug:
+        msg: |
+          Local development environment setup complete!
+          
+          To start development:
+          1. Backend: cd {{ backend_dir }} && source venv/bin/activate && python manage.py runserver
+          2. Frontend: cd {{ frontend_dir }} && ng serve
+          3. Docker: docker-compose up --build
+          
+          Access points:
+          - Frontend (dev): http://localhost:4200
+          - Backend API: http://localhost:8000
+          - Docker stack: http://localhost:8080

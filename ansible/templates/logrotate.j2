@@ -1,0 +1,12 @@
+{{ app_home }}/*.log {
+    daily
+    missingok
+    rotate 30
+    compress
+    delaycompress
+    notifempty
+    create 644 {{ app_user }} {{ app_user }}
+    postrotate
+        systemctl reload {{ systemd_service_name }} > /dev/null 2>&1 || true
+    endscript
+}

@@ -1,0 +1,144 @@
+---
+- name: Deploy VOSS Exchange Rates to Production
+  hosts: production-server
+  become: true
+  vars:
+    app_home: "{{ app_dir }}"
+    systemd_service_name: "voss-exchange-rates"
+    
+  tasks:
+    - name: Create application user
+      user:
+        name: "{{ app_user }}"
+        system: true
+        shell: /bin/bash
+        home: "{{ app_home }}"
+        create_home: true
+        
+    - name: Install system dependencies
+      package:
+        name:
+          - docker.io
+          - docker-compose-plugin
+          - nginx
+          - python3
+          - python3-pip
+          - curl
+          - git
+          - ufw
+        state: present
+        
+    - name: Start and enable Docker
+      systemd:
+        name: docker
+        state: started
+        enabled: true
+        
+    - name: Add app user to docker group
+      user:
+        name: "{{ app_user }}"
+        groups: docker
+        append: true
+        
+    - name: Create application directory
+      file:
+        path: "{{ app_home }}"
+        state: directory
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: '0755'
+        
+    - name: Clone or update application repository
+      git:
+        repo: "{{ git_repository }}"
+        dest: "{{ app_home }}"
+        version: "{{ git_branch | default('main') }}"
+        force: true
+      become_user: "{{ app_user }}"
+      
+    - name: Create production .env file
+      template:
+        src: production.env.j2
+        dest: "{{ app_home }}/.env"
+        owner: "{{ app_user }}"
+        group: "{{ app_user }}"
+        mode: '0600'
+        
+    - name: Build Docker images
+      docker_compose:
+        project_src: "{{ app_home }}"
+        build: true
+        pull: true
+      become_user: "{{ app_user }}"
+      
+    - name: Create systemd service file
+      template:
+        src: voss-exchange-rates.service.j2
+        dest: "/etc/systemd/system/{{ systemd_service_name }}.service"
+        mode: '0644'
+      notify: reload systemd
+      
+    - name: Configure firewall
+      ufw:
+        rule: allow
+        port: "{{ item }}"
+        proto: tcp
+      loop:
+        - "22"    # SSH
+        - "80"    # HTTP
+        - "443"   # HTTPS
+      when: firewall_enabled | default(true)
+      
+    - name: Enable firewall
+      ufw:
+        state: enabled
+        policy: deny
+      when: firewall_enabled | default(true)
+      
+    - name: Start and enable application service
+      systemd:
+        name: "{{ systemd_service_name }}"
+        state: started
+        enabled: true
+        daemon_reload: true
+        
+    - name: Configure log rotation
+      template:
+        src: logrotate.j2
+        dest: "/etc/logrotate.d/{{ systemd_service_name }}"
+        mode: '0644'
+        
+    - name: Setup SSL certificate (if enabled)
+      block:
+        - name: Install certbot
+          package:
+            name: certbot
+            state: present
+            
+        - name: Generate SSL certificate
+          command: |
+            certbot certonly --standalone 
+            --email {{ ssl_email }} 
+            --agree-tos --no-eff-email 
+            -d {{ production_domain }}
+          args:
+            creates: "/etc/letsencrypt/live/{{ production_domain }}/fullchain.pem"
+      when: ssl_enabled | default(false)
+      
+    - name: Display deployment status
+      debug:
+        msg: |
+          Production deployment complete!
+          
+          Application URL: http://{{ ansible_host }}:8080
+          {% if ssl_enabled %}
+          SSL URL: https://{{ production_domain }}
+          {% endif %}
+          
+          Service status: systemctl status {{ systemd_service_name }}
+          Logs: journalctl -u {{ systemd_service_name }} -f
+          
+  handlers:
+    - name: reload systemd
+      systemd:
+        daemon_reload: true

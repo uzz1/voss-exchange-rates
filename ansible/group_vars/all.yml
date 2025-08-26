@@ -1,0 +1,15 @@
+---
+# Common variables for all environments
+git_repository: "https://github.com/your-org/voss-exchange-rates.git"
+git_branch: "main"
+
+# Default OpenRates configuration
+openrates_base_url: "https://api.exchangeratesapi.io/v1"
+cache_seconds: 600
+
+# Application defaults
+supported_currencies:
+  - USD
+  - EUR
+  - GBP
+target_currency: ZAR
